@@ -37,24 +37,24 @@ Found 2 relevant sessions:
   Title: User logs in and views dashboard
   Description: Covers the login form and redirect to /dashboard
   Base replay ID: rpl_base_aaa
-  Relevance: IsRelevant
+  Relevance: is-relevant
 
   Session ID: ses_bbb222
   Title: Checkout flow
   Base replay ID: rpl_base_bbb
-  Relevance: IsRelevantBeta
+  Relevance: is-relevant-beta
 
 Also found 3 maybe relevant sessions. Run command with --showMaybeRelevant to show these.
 ```
 
 **Key fields per session:**
 
-| Field                   | Description                                                                                                                                                                                                              |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `Session ID`            | Pass as `--sessionId` to `meticulous simulate`                                                                                                                                                                           |
-| `Title` / `Description` | Human-readable summary of the user flow this session covers                                                                                                                                                              |
-| `Base replay ID`        | Replay of this session on the merge-base commit. Pass as `--baseReplayId` to `meticulous simulate` to diff your local changes against the base. May be absent if the session has never been replayed on the base branch. |
-| `Relevance`             | `IsRelevant` or `IsRelevantBeta` — directly exercises changed code. `IsMaybeRelevant` — may be affected (only shown with `--showMaybeRelevant`).                                                                         |
+| Field                   | Description                                                                                                                                                                                                                                |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Session ID`            | Pass as `--sessionId` to `meticulous simulate`                                                                                                                                                                                             |
+| `Title` / `Description` | Human-readable summary of the user flow this session covers                                                                                                                                                                                |
+| `Base replay ID`        | Replay of this session on the merge-base commit. Pass as `--baseReplayId` to `meticulous simulate` to diff your local changes against the base. May be absent if the session has never been replayed on the base branch.                   |
+| `Relevance`             | `is-relevant`, `is-relevant-beta` or `is-pr-author-relevant` (recorded recently by the PR's author) — directly exercises changed code. Any other value, such as `maybe-relevant`, may be affected (only shown with `--showMaybeRelevant`). |
 
 ## Using `--startingPointSha` in an iterative loop
 

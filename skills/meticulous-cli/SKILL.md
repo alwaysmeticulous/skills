@@ -20,16 +20,22 @@ The skills assume `meticulous` is on `PATH`. The `meticulous-cli-update` skill i
 
 ## Command Groups
 
-| Command               | Purpose                                                                                          |
-| --------------------- | ------------------------------------------------------------------------------------------------ |
-| `agent`               | Read, analyse, and trigger test runs — the agent-facing commands, also exposed on the MCP server |
-| `auth`                | Authenticate with Meticulous (login, whoami, logout, project selection)                          |
-| `debug`               | Set up AI-ready debug workspaces for investigating replay diffs and replays                      |
-| `download`            | Download sessions, replays, and test runs locally                                                |
-| `local`               | Find sessions relevant to the current branch's code changes                                      |
-| `project`             | Inspect the project you're authenticated against                                                 |
-| `simulate` / `replay` | Replay a recorded session against a URL                                                          |
-| `schema`              | Output the CLI command schema as JSON (for agent/programmatic use)                               |
+| Command               | Purpose                                                                                                       |
+| --------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `agent`               | Read, analyse, and trigger test runs — the agent-facing commands, also exposed on the MCP server              |
+| `auth`                | Authenticate with Meticulous (login, whoami, logout, project selection)                                       |
+| `debug`               | Set up AI-ready debug workspaces for investigating replay diffs and replays                                   |
+| `download`            | Download sessions, replays, and test runs locally                                                             |
+| `local`               | Find sessions relevant to the current branch's code changes                                                   |
+| `project`             | Inspect the project you're authenticated against                                                              |
+| `simulate` / `replay` | Replay a recorded session against a URL                                                                       |
+| `schema`              | Output the CLI command schema as JSON (for agent/programmatic use)                                            |
+| `ci`                  | CI commands: upload a build (`upload-assets`, `upload-container`) and run tests, `agent-test`, `label-commit` |
+| `record`              | Record a session (`record session`), a login flow, or backend sessions                                        |
+| `crawl`               | Crawl your app from a start URL to record sessions and create a test run                                      |
+| `onboard`             | Install Meticulous in the current repo using your local Claude Code or Codex                                  |
+| `traces upload`       | Upload coding-agent session traces (Claude Code, Codex, Cursor and others)                                    |
+| `try`                 | Try Meticulous on a repo with a trial project, backtesting it against recent PRs                              |
 
 See the reference for each group for full option details:
 
@@ -41,6 +47,8 @@ See the reference for each group for full option details:
 - [references/project.md](references/project.md)
 - [references/simulate.md](references/simulate.md)
 - [references/schema.md](references/schema.md)
+
+The groups after `schema` have no reference here: run `meticulous <command> --help` or `meticulous schema <command>` for their options.
 
 ## Global Options
 
