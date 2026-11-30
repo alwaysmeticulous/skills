@@ -10,7 +10,7 @@ meticulous auth whoami
 
 **Purpose:** Report how the CLI is currently authenticated, and which project project-scoped commands would use.
 
-**Output:** How the credential was obtained (`OAuth`, `project API token` / `test-run API token` plus where the token came from, or `credentials injected at request time`) and, for OAuth, name, email, admin status, and the organizations the user belongs to. Ends with the selected/pinned project when there is one.
+**Output:** How the credential was obtained (`OAuth`, `project API token` plus where the token came from, or `credentials injected at request time`) and, for OAuth, name, email, admin status, and the organizations the user belongs to. Ends with the selected/pinned project when there is one.
 
 **Options:**
 
@@ -21,7 +21,7 @@ meticulous auth whoami
 **Effects:**
 
 - Read-only — reads the stored token (or probes for injected credentials) and queries the API
-- In an interactive terminal with no stored token, the underlying auth chain may open a browser sign-in; with no TTY it instead fails with `Not logged in. Run \`meticulous auth login\`, or set METICULOUS_API_TOKEN. …`
+- In an interactive terminal with no stored token, the underlying auth chain may open a browser sign-in; with no TTY it instead fails with `Not logged in. Run \`meticulous auth login\` to log in (add \`--non-interactive\` in a terminal without a browser). For CI or other unattended use, set METICULOUS_API_TOKEN or pass --apiToken instead.`
 - For an OAuth caller with no default project, additionally logs `No default project set. Run \`meticulous auth set-project\` to choose one.` on stderr
 
 **Example output:**
@@ -68,9 +68,10 @@ meticulous auth set-project
 
 **Options:**
 
-| Flag        | Type   | Default | Description                                                                               |
-| ----------- | ------ | ------- | ----------------------------------------------------------------------------------------- |
-| `--project` | string | —       | Organization/project to set as default, non-interactively (e.g. `"Organization/Project"`) |
+| Flag        | Type    | Default | Description                                                                               |
+| ----------- | ------- | ------- | ----------------------------------------------------------------------------------------- |
+| `--project` | string  | —       | Organization/project to set as default, non-interactively (e.g. `"Organization/Project"`) |
+| `--json`    | boolean | `false` | Print the selected project as `{project, projectId}`                                      |
 
 **Effects:**
 
@@ -87,7 +88,11 @@ meticulous auth get-project
 
 **Purpose:** Print the `organization/project` slug that project-scoped commands would currently resolve to (the account's default project, or the project pinned to an API token).
 
-**No options** beyond global flags.
+**Options:**
+
+| Flag     | Type    | Default | Description                                                                                         |
+| -------- | ------- | ------- | --------------------------------------------------------------------------------------------------- |
+| `--json` | boolean | `false` | Print `{project, projectId, source}` instead of the slug; `source` is `user-default` or `api-token` |
 
 **Effects:**
 
@@ -108,6 +113,24 @@ meticulous auth list-projects
 | Flag     | Type    | Default | Description                                                                           |
 | -------- | ------- | ------- | ------------------------------------------------------------------------------------- |
 | `--json` | boolean | `false` | Print `{id, name, organization: {name}}[]` instead of one `org/project` slug per line |
+
+---
+
+## auth exchange-oidc
+
+```bash
+meticulous auth exchange-oidc [--project=<org/project>]
+```
+
+**Purpose:** In CI, exchange the CI provider's OIDC identity token for a short-lived Meticulous API token, so the pipeline needs no stored API token. Prints the token (with `--json`, the full result). The project must have CI OIDC enabled.
+
+**Options:**
+
+| Flag          | Type   | Default | Description                                                                                                                             |
+| ------------- | ------ | ------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `--project`   | string | —       | Target project as `organization/project`; falls back to `METICULOUS_PROJECT`. Optional when the token's repository maps to one project  |
+| `--oidcToken` | string | —       | The raw OIDC token; falls back to `METICULOUS_OIDC_TOKEN`, then the GitHub Actions OIDC endpoint (needs `permissions: id-token: write`) |
+| `--audience`  | string | —       | Audience to request on GitHub Actions; falls back to `METICULOUS_OIDC_AUDIENCE`, then `https://app.meticulous.ai`                       |
 
 ---
 

@@ -18,7 +18,7 @@ Accepted by every `agent` command (in addition to the [global options](../SKILL.
 
 Commands that resolve a test run from a commit (`test-run-for-commit`, `test-run-diffs`, `js-coverage`, `trigger-test-run`, `complete-base-run`) also accept `--project <id | org/name | name>` — a one-off override of your default project for that call only (it does not change the stored default; see [`auth`](auth.md)).
 
-The commands that read a test run (`test-run-for-commit`, `test-run-diffs`, `test-run-check`, `js-coverage`, `js-coverage-diff`) pick it in one of three ways: by default the latest run for your current git HEAD, or explicitly with `--testRunId`, `--commitSha` or `--prNumber` (pass at most one). `--prNumber` resolves to the latest run for the pull request's head commit, exactly as `--commitSha` would for that commit. On MCP, `get_test_run_for_commit` takes `prNumber` in place of `commitSha`, and the test-run tools take `prNumber` (plus an optional `project`) in place of `testRunId`.
+The commands that read a test run (`test-run-for-commit`, `test-run-diffs`, `test-run-replays`, `test-run-check`, `js-coverage`, `js-coverage-diff`) pick it in one of three ways: by default the latest run for your current git HEAD, or explicitly with `--testRunId`, `--commitSha` or `--prNumber` (pass at most one). `--prNumber` resolves to the latest run for the pull request's head commit, exactly as `--commitSha` would for that commit. On MCP, `get_test_run_for_commit` takes `prNumber` in place of `commitSha`, and the test-run tools take `prNumber` (plus an optional `project`) in place of `testRunId`.
 
 ## Command → MCP tool overview
 
@@ -27,6 +27,7 @@ The commands that read a test run (`test-run-for-commit`, `test-run-diffs`, `tes
 | `test-run-for-commit`            | Look up the latest test run for a commit                                    | `get_test_run_for_commit`                                                                                                        |
 | `test-run-diffs`                 | List the screenshot diffs of a test run                                     | `get_test_run_diffs`                                                                                                             |
 | `test-run-diffs --counts`        | Aggregate diff/review totals only                                           | `get_test_run_diffs_counts`                                                                                                      |
+| `test-run-replays`               | Every replay of a test run, with or without differences                     | `get_test_run_replays`                                                                                                           |
 | `diff-comments`                  | Review comments for a screenshot diff                                       | `get_diff_comments`                                                                                                              |
 | `reject-diff`                    | Reject a screenshot diff (real, blocking decision) and comment why          | `reject_diff`                                                                                                                    |
 | `approve-diff`                   | Approve a screenshot diff, optionally commenting why (opt-in per project)   | `approve_diff`                                                                                                                   |
@@ -59,6 +60,9 @@ The commands that read a test run (`test-run-for-commit`, `test-run-diffs`, `tes
 | `agent-swarm-run`                | An Agent swarm run's status and cases (default: latest for the commit)      | `get_agent_swarm_run` (`processing` until the run finishes — poll it)                                                            |
 | `agent-swarm-run-case`           | One Agent swarm case: steps, comparisons, failure check and fix prompt      | `get_agent_swarm_run_case` (`processing` until the run finishes — poll it)                                                       |
 | `agent-swarm-setup-blockers`     | Live-backend Agent swarm cases blocked by the test environment's setup      | `get_agent_swarm_setup_blockers`                                                                                                 |
+| `test-run-stats`                 | Reporting statistics per test run (diff and review counts, coverage)        | `get_test_run_stats`                                                                                                             |
+| `project-daily-stats`            | A project's reporting statistics per day                                    | `get_project_daily_stats`                                                                                                        |
+| `test-run-event-stats`           | A project's test-run events (completed, viewed, diff decisions)             | `get_test_run_event_stats`                                                                                                       |
 | `submit-feedback`                | Submit free-form feedback about Meticulous                                  | `submit_feedback`                                                                                                                |
 
 For full, always-current option lists, run `meticulous schema agent <command>`.
@@ -99,17 +103,19 @@ get_test_run_diffs(testRunId="<id>")          # or prNumber=<n>
 get_test_run_diffs_counts(testRunId="<id>")   # or prNumber=<n>
 ```
 
-**Purpose:** List the screenshot diffs for a test run — by default a selected, priority-ordered subset of representative visual differences (position in the list is the priority signal, there is no `index` column). Outputs a TSV table (`replayDiffId`, `screenshotName`, plus requested columns; `mismatchFraction` is opt-in via `--includeMismatchFraction`). See the `meticulous-review` skill for the full workflow and column semantics.
+**Purpose:** List the screenshot diffs for a test run in priority order (position in the list is the priority signal, there is no `index` column) — by default every diff when there are at most five, and above that a selected subset of representative visual differences; stderr then says how many it included out of the total. Outputs a TSV table (`replayDiffId`, `screenshotName`, plus requested columns; `mismatchFraction` is opt-in via `--includeMismatchFraction`). See the `meticulous-review` skill for the full workflow and column semantics.
 
 | Option                           | Type    | Default          | Description                                                                                                                  |
 | -------------------------------- | ------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | `--testRunId`                    | string  | —                | Target run explicitly (else resolved from `--commitSha` / `--prNumber`, else git HEAD)                                       |
 | `--commitSha`                    | string  | current git HEAD | Resolve the latest run for this commit                                                                                       |
 | `--prNumber`                     | number  | —                | Resolve the latest run for this pull request's head commit                                                                   |
-| `--includeAllDiffs`              | boolean | `false`          | Return every difference, not just the selected subset; adds an `isSelected` column                                           |
-| `--onlyUnreviewed`               | boolean | `false`          | Only diffs still awaiting review (implies `--includeAllDiffs`)                                                               |
-| `--onlyRejected`                 | boolean | `false`          | All rejected diffs, human- or agent-rejected — the complete set of issues requiring fixes (implies `--includeAllDiffs`)      |
-| `--onlyWithComments`             | boolean | `false`          | All diffs with one or more open review comments, regardless of decision (implies `--includeAllDiffs`)                        |
+| `--includeAllDiffs`              | boolean | `false`          | Return every difference, not just the selected subset                                                                        |
+| `--onlyUnreviewed`               | boolean | `false`          | Only diffs still awaiting review; still capped to the selected subset (see below)                                            |
+| `--onlyRejected`                 | boolean | `false`          | All rejected diffs, human- or agent-rejected — the complete set of issues requiring fixes (never capped)                     |
+| `--onlyWithComments`             | boolean | `false`          | All diffs with one or more open review comments, regardless of decision (never capped)                                       |
+| `--similarGroupId`               | string  | —                | Only the diffs in this Similar group (the `group` query param of a shared gallery link); never capped                        |
+| `--includeSimilarGroupId`        | boolean | `false`          | Add a `similarGroupId` column (implied by `--similarGroupId`)                                                                |
 | `--includeReviews`               | boolean | `false`          | Add `decision` and `openComments` columns with the review metadata per diff                                                  |
 | `--includeReplayIds`             | boolean | `false`          | Add `baseReplayId` / `headReplayId` columns                                                                                  |
 | `--includeMismatchFraction`      | boolean | `false`          | Add a `mismatchFraction` column (fraction of pixels that differ between before/after)                                        |
@@ -122,7 +128,21 @@ get_test_run_diffs_counts(testRunId="<id>")   # or prNumber=<n>
 
 The `--only*` flags (`--onlyUnreviewed`, `--onlyRejected`, `--onlyWithComments`) are **additive (OR'd), not a narrowing combination** — passing more than one widens the output to their union (e.g. rejected diffs _plus_ diffs with comments, not the intersection), rather than narrowing to diffs matching all of them.
 
+Above five diffs, a bare `--onlyUnreviewed` keeps only the unreviewed diffs among the selected subset, falling back to every unreviewed diff once the whole subset has been reviewed; add `--includeAllDiffs` for every unreviewed diff straight away. `--onlyRejected`, `--onlyWithComments` and `--similarGroupId` always return every matching diff.
+
 The `decision` values are `accepted`, `rejected`, `ignored`, and `unreviewed` — there's no separate agent bucket: an agent's `reject-diff` (see below) writes a real `rejected` decision, indistinguishable from a human's at this level, and blocks the check identically. `--counts`' `numRejected` is this same unified count. By default an agent can only write `rejected`, so `--onlyUnreviewed` shrinks only as agents reject; on a project with **Enable approve/ignore diff actions** turned on (project settings → Agents), `approve-diff` and `ignore-diff` also write real `accepted`/`ignored` decisions, and count toward `numApproved`/`numIgnored` the same way.
+
+## agent test-run-replays
+
+```bash
+# CLI
+meticulous agent test-run-replays [--testRunId=<id> | --commitSha=<sha> | --prNumber=<n>] [--limit=<n>] [--offset=<n>]
+
+# MCP
+get_test_run_replays(testRunId="<id>")   # or prNumber=<n>
+```
+
+**Purpose:** List every session a test run replayed, including those with no differences, so a run with no diffs still names its replays. Outputs a TSV table (`sessionId`, `result`, `headReplayId`, `baseReplayId`, `replayDiffId`): `result` is `pass` (every screenshot matched the base), `fail` (a screenshot differs) or `flake` (the difference didn't reproduce); `baseReplayId` is empty when there was no base replay, and `replayDiffId` when no replay diff was recorded. Pass a replay ID to `timeline`, `dom` or `js-coverage --replayId`. Pages with `--limit` (1–1000, default 100) / `--offset`, and waits for an in-progress run unless `--dontWaitForTestRunToComplete` is passed.
 
 ## agent diff-comments
 
@@ -173,6 +193,8 @@ The test run must be a pull request run, or a custom-trigger run — the run you
 | `--reason`         | string | Why the diff is a regression, or is unrelated to the change (required) |
 | `--x`              | number | Approximate normalized x of the change, 0–1 (required)                 |
 | `--y`              | number | Approximate normalized y of the change, 0–1 (required)                 |
+
+To decide on several diffs of one test run at once, pass `--diffs` (MCP: `diffs`) instead of `--replayDiffId` and `--screenshotName`: a JSON array of up to 100 objects, each with the fields a single diff takes (`replayDiffId`, `screenshotName`, `reason`, `x`, `y`, plus `reportFlake` for `ignore-diff`). `approve-diff` takes it too, with `reason`, `x` and `y` optional. The batch is recorded all or nothing, and outputs one row per diff (`replayDiffId`, `screenshotName`, plus `commentId` where the diff got a comment) in the order given.
 
 ## agent approve-diff
 
@@ -292,7 +314,7 @@ A report result is `{ status: 'processing' }` while results have not been report
 | `--testRunId`                    | string  | —                | Target run explicitly (else resolved from `--commitSha` / `--prNumber`, else git HEAD)                                                                                           |
 | `--commitSha`                    | string  | current git HEAD | Resolve the latest run for this commit                                                                                                                                           |
 | `--prNumber`                     | number  | —                | Resolve the latest run for this pull request's head commit                                                                                                                       |
-| `--project`                      | string  | default project  | One-off override (id, `org/proj`, or `proj`); cannot be combined with `--testRunId`                                                                                              |
+| `--project`                      | string  | default project  | One-off override (id, `org/proj`, or `proj`); with `--testRunId` it is optional and must name the run's own project                                                              |
 | `--checkType`                    | string  | `builtin`        | `builtin` for a Meticulous-provided check, or `custom` for a customer-reported check                                                                                             |
 | `--checkId`                      | string  | —                | The check ID; required unless `--availableIds` is set. Use `--availableIds` to discover it                                                                                       |
 | `--availableIds`                 | boolean | `false`          | List the check IDs that have reported results for the run, instead of fetching a report. Cannot be combined with `--checkId`, `--checkType`, or `--dontWaitForTestRunToComplete` |
@@ -353,22 +375,22 @@ get_project_js_coverage_summary()
 
 A base run (see [`test-run-for-commit`](#agent-test-run-for-commit)) replays its selected sessions on demand, so while any of them could still be replayed its coverage understates the commit and this is refused, saying how many are missing. Either replay the rest with [`complete-base-run`](#agent-complete-base-run) and ask again, or pass `--latestForProject` for the project's overall coverage. A run that has replayed everything it can answers normally — a small share of the set being permanently unreplayable (a chunk that finished without reporting some of its sessions) is tolerated rather than blocking the commit forever, and above that share the refusal says so and that completing the run cannot help.
 
-| Option                                                                                   | Type    | Description                                                                                                                                                                    |
-| ---------------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `--testRunId` / `--commitSha` / `--prNumber`                                             | string  | Coverage for a test run (defaults to the current git HEAD; `--prNumber` is the pull request's head commit)                                                                     |
-| `--latestForProject`                                                                     | boolean | Coverage for the project's preferred latest successful test run (the same run the webapp's project coverage view uses); mutually exclusive with the other run-selector options |
-| `--replayId`                                                                             | string  | Coverage for a single replay                                                                                                                                                   |
-| `--screenshotName`                                                                       | string  | Restrict to a single screenshot of the replay                                                                                                                                  |
-| `--headPlusTestRunIds` / `--testRunIds`                                                  | string  | Comma-separated run IDs to union coverage across (same project + commit)                                                                                                       |
-| `--globFilter`                                                                           | string  | Only include files matching the glob; repeatable, matching any of several                                                                                                      |
-| `--includeAllFiles`                                                                      | boolean | Include files with no coverage too                                                                                                                                             |
-| `--prDiffOnly`                                                                           | boolean | Restrict to files changed in the PR (test-run queries only)                                                                                                                    |
-| `--includeExecutableRanges` / `--includeUncoveredRanges` / `--includeCoveragePercentage` | boolean | Add richer per-file coverage columns                                                                                                                                           |
-| `--includeLineCounts`                                                                    | boolean | Add `executedLines`/`executableLines`/`uncoveredLines` counts — far smaller than the equivalent ranges, so use these to triage then ask for ranges on the files that matter    |
-| `--orderBy` / `--order`                                                                  | string  | Order rows by `repoFilePath`, `executedLines`, `executableLines`, `uncoveredLines` or `coveragePercentage`; the numeric fields default to descending                           |
-| `--limit` / `--offset`                                                                   | number  | Page the output. `--limit` is 1-1000, default 100; the notice on stderr says whether more rows exist                                                                           |
-| `--summary`                                                                              | boolean | Report the run's aggregate totals instead of the per-file list; incompatible with the column, row-filter, ordering and paging options                                          |
-| `--dontWaitForTestRunToComplete`                                                         | boolean | Report an in-progress run and exit immediately instead of waiting                                                                                                              |
+| Option                                                                                                               | Type    | Description                                                                                                                                                                    |
+| -------------------------------------------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `--testRunId` / `--commitSha` / `--prNumber`                                                                         | string  | Coverage for a test run (defaults to the current git HEAD; `--prNumber` is the pull request's head commit)                                                                     |
+| `--latestForProject`                                                                                                 | boolean | Coverage for the project's preferred latest successful test run (the same run the webapp's project coverage view uses); mutually exclusive with the other run-selector options |
+| `--replayId`                                                                                                         | string  | Coverage for a single replay                                                                                                                                                   |
+| `--screenshotName`                                                                                                   | string  | Restrict to a single screenshot of the replay                                                                                                                                  |
+| `--headPlusTestRunIds` / `--testRunIds`                                                                              | string  | Comma-separated run IDs to union coverage across (same project + commit)                                                                                                       |
+| `--globFilter`                                                                                                       | string  | Only include files matching the glob; repeatable, matching any of several                                                                                                      |
+| `--includeAllFiles`                                                                                                  | boolean | Include files with no coverage too                                                                                                                                             |
+| `--prDiffOnly`                                                                                                       | boolean | Restrict to files changed in the PR (test-run queries only)                                                                                                                    |
+| `--includeExecutedRanges` / `--includeExecutableRanges` / `--includeUncoveredRanges` / `--includeCoveragePercentage` | boolean | Add richer per-file coverage columns; `executedRanges` is the default column when none is requested                                                                            |
+| `--includeLineCounts`                                                                                                | boolean | Add `executedLines`/`executableLines`/`uncoveredLines` counts — far smaller than the equivalent ranges, so use these to triage then ask for ranges on the files that matter    |
+| `--orderBy` / `--order`                                                                                              | string  | Order rows by `repoFilePath`, `executedLines`, `executableLines`, `uncoveredLines` or `coveragePercentage`; the numeric fields default to descending                           |
+| `--limit` / `--offset`                                                                                               | number  | Page the output. `--limit` is 1-1000, default 100; the notice on stderr says whether more rows exist                                                                           |
+| `--summary`                                                                                                          | boolean | Report the run's aggregate totals instead of the per-file list; incompatible with the column, row-filter, ordering and paging options                                          |
+| `--dontWaitForTestRunToComplete`                                                                                     | boolean | Report an in-progress run and exit immediately instead of waiting                                                                                                              |
 
 ## agent js-coverage-diff
 
@@ -406,19 +428,25 @@ get_sessions()
 
 **Purpose:** List a project's most recently created sessions, newest first (default: 100). Useful for finding the ID of a session just recorded. Outputs a TSV table (`id`, `createdAt`, `recordedAt`, `recordedBy`, `status`, plus requested columns).
 
-| Option                                                     | Type    | Default         | Description                                                                 |
-| ---------------------------------------------------------- | ------- | --------------- | --------------------------------------------------------------------------- |
-| `--project`                                                | string  | default project | One-off override (id, `org/proj`, or `proj`)                                |
-| `--createdSince` / `--createdUntil`                        | string  | —               | ISO-8601 date/time bounds on creation time                                  |
-| `--recordedSince` / `--recordedUntil`                      | string  | —               | ISO-8601 date/time bounds on recording time                                 |
-| `--recordedBy`                                             | string  | —               | Filter by the user who recorded the session                                 |
-| `--excludeSyntheticSessions`                               | boolean | `false`         | Drop synthetic sessions (also drops the `status` column)                    |
-| `--visitedUrlFilter`                                       | string  | —               | Glob over visited URLs (only `*` is a wildcard), e.g. `*/checkout*`         |
-| `--includeStartUrl` / `--includeAbandonedReason`           | boolean | `false`         | Add extra columns                                                           |
-| `--includeNumberUserEvents` / `--includeNumberUrlsVisited` | boolean | `false`         | Add activity-count columns                                                  |
-| `--includeDurationSeconds`                                 | boolean | `false`         | Add a `durationSeconds` column (empty when a duration couldn't be computed) |
-| `--limit`                                                  | number  | `100`           | 1–1000                                                                      |
-| `--offset`                                                 | number  | `0`             | —                                                                           |
+| Option                                                     | Type    | Default         | Description                                                                                                                                           |
+| ---------------------------------------------------------- | ------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--project`                                                | string  | default project | One-off override (id, `org/proj`, or `proj`)                                                                                                          |
+| `--createdSince` / `--createdUntil`                        | string  | —               | ISO-8601 date/time bounds on creation time                                                                                                            |
+| `--recordedSince` / `--recordedUntil`                      | string  | —               | ISO-8601 date/time bounds on recording time                                                                                                           |
+| `--recordedBy`                                             | string  | —               | Filter by the user who recorded the session                                                                                                           |
+| `--excludeSyntheticSessions`                               | boolean | `false`         | Drop synthetic sessions (also drops the `status` column)                                                                                              |
+| `--visitedUrlFilter`                                       | string  | —               | Glob over visited URLs (only `*` is a wildcard), e.g. `*/checkout*`                                                                                   |
+| `--includeStartUrl` / `--includeAbandonedReason`           | boolean | `false`         | Add extra columns                                                                                                                                     |
+| `--includeNumberUserEvents` / `--includeNumberUrlsVisited` | boolean | `false`         | Add activity-count columns                                                                                                                            |
+| `--includeDurationSeconds`                                 | boolean | `false`         | Add a `durationSeconds` column (empty when a duration couldn't be computed)                                                                           |
+| `--includeSource`                                          | boolean | `false`         | Add a `source` column: what recorded the session (`snippet` for real users, `agentic-session-generation` for Agent swarm)                             |
+| `--excludeAgentReviewSessions`                             | boolean | `false`         | Drop sessions recorded by an Agent swarm run                                                                                                          |
+| `--requireInitialNavigationResponse`                       | boolean | `false`         | Only sessions whose recording captured the initial page navigation (HTML document) response                                                           |
+| `--selectedSet[=<date>]`                                   | string  | —               | Only sessions in the project's selected set: as it stands now, or as of an ISO-8601 date/time                                                         |
+| `--includeSelectedSince` / `--includeAdditionalCoverage`   | boolean | `false`         | With `--selectedSet`: add when each session entered the set, and the coverage it added over the sessions picked before it                             |
+| `--orderBy` / `--order`                                    | string  | `createdAt`     | Order by `createdAt`, or with `--selectedSet` by `rank` (the set's pick order), `selectedSince` or `additionalCoverage`; `--order` is `asc` or `desc` |
+| `--limit`                                                  | number  | `100`           | 1–1000                                                                                                                                                |
+| `--offset`                                                 | number  | `0`             | —                                                                                                                                                     |
 
 ---
 
@@ -438,6 +466,7 @@ get_test_runs()
 | ----------------------------------- | ------- | --------------- | ---------------------------------------------------------------------------------------------------- |
 | `--project`                         | string  | default project | One-off override (id, `org/proj`, or `proj`)                                                         |
 | `--prNumber`                        | string  | —               | Only the runs of this PR (or MR) number                                                              |
+| `--testRunIds`                      | string  | —               | Only these comma-separated PR test runs of the project (not with `--baseTestRuns`)                   |
 | `--latestPerPullRequest`            | boolean | `false`         | Only each PR's newest run, as on the web app's test-runs tab (not with `--baseTestRuns`)             |
 | `--baseTestRuns`                    | boolean | `false`         | List the runs without a PR instead (not with `--prNumber`)                                           |
 | `--status`                          | string  | —               | Comma-separated statuses, e.g. `Failure` (found differences) or `Success`                            |
@@ -466,7 +495,7 @@ get_agent_swarm_run(prNumber=<n>, status="fail,blocked")
 get_agent_swarm_run_case(swarmRunId="<id>", caseIndex=<n>)   # or testRunId / commitSha / prNumber in place of swarmRunId
 ```
 
-**Purpose:** Read Agent swarm results. `agent-swarm-runs` lists a project's runs, newest first (default: 100); `--prNumber` lists every run for a pull request across its commits, and `--includeCounts` adds each succeeded run's case counts. `agent-swarm-run` shows one run — by `--swarmRunId`, or the latest execution run for the commit of `--testRunId`, `--commitSha` or `--prNumber` (the pull request's head commit) — as a TSV table of its cases (`caseIndex`, `status`, `blockedBy`, `title`, `outcomeSummary`, `takeaway`: the run summary's headline finding for up to three cases, empty for the rest, `regressionCount`: base-vs-head comparisons judged regressions, and `usedSyntheticMockData`: the run served modified or generated mock API data, which weakens a pass), with the run's status, case `counts`, `supersededBySwarmRunId` and `notTestable` on stderr. `--json` and MCP return the same fields. `agent-swarm-run-case` takes the same run selectors plus `--caseIndex`, and shows one case in full: steps, `mockDataProvenance` (recorded, modified and generated mock API responses; for a fail, `strictRecheck.reproduced` says whether it reproduced on recorded data only), `runEvidence` (backend failures and page errors during the run), base-vs-head `comparisons`, recorded `sessionIds`, the failure checker's `check` (`verdict`, `blockedBy`, `confidence`, `headline`, `reason`, `linkedToChange` and its `linkedToChangeRationale`, and `error` when checking could not complete), and a ready-made `fixPrompt` for an upheld failure. A check's `linkedToChange` is `yes`, or `unclear` when the checker could not trace the failure to the pull request; failures the pull request did not cause are reported as blocked. Older runs may also show `no`: the failure stands, but the pull request did not cause it. With no target, the CLI uses the current git HEAD.
+**Purpose:** Read Agent swarm results. `agent-swarm-runs` lists a project's runs, newest first (default: 100); `--prNumber` lists every run for a pull request across its commits, and `--includeCounts` adds each succeeded run's case counts. `agent-swarm-run` shows one run — by `--swarmRunId`, or the latest execution run for the commit of `--testRunId`, `--commitSha` or `--prNumber` (the pull request's head commit) — as a TSV table of its cases (`caseIndex`, `status`, `blockedBy`, `title`, `outcomeSummary`, `takeaway`: the run summary's headline finding for up to three cases, empty for the rest, `regressionCount`: base-vs-head comparisons judged regressions, and `usedSyntheticMockData`: the run served modified or generated mock API data, which weakens a pass, `mockedBackend`: the case ran against mocked API responses on a live-backend run, so a pass verified the frontend only, and `existingIssue`: a blocked case whose failure the checker judged real but already in the app before the pull request), with the run's status, case `counts`, `supersededBySwarmRunId` and `notTestable` on stderr. `--json` and MCP return the same fields. `agent-swarm-run-case` takes the same run selectors plus `--caseIndex`, and shows one case in full: steps, `mockDataProvenance` (recorded, modified and generated mock API responses; for a fail, `strictRecheck.reproduced` says whether it reproduced on recorded data only), `runEvidence` (backend failures and page errors during the run), base-vs-head `comparisons`, recorded `sessionIds`, the failure checker's `check` (`verdict`, `blockedBy`, `confidence`, `headline`, `reason`, `linkedToChange` and its `linkedToChangeRationale`, and `error` when checking could not complete), and a ready-made `fixPrompt` for an upheld failure. A check's `linkedToChange` is `yes`, or `unclear` when the checker could not trace the failure to the pull request; failures the pull request did not cause are reported as blocked. Older runs may also show `no`: the failure stands, but the pull request did not cause it. With no target, the CLI uses the current git HEAD.
 
 `agent-swarm-run` and `agent-swarm-run-case` wait for a run that is still in progress to finish, for at most 10 minutes (`--dontWaitForSwarmRunToComplete` returns at once, reporting the run on stderr). On MCP they return `{ status: 'processing', message }` until then: poll the same tool every 10s, for at most 10 minutes, and if it is still `processing` then, tell the user the run hasn't finished yet.
 
@@ -474,16 +503,17 @@ A case's `status` is `pass`, `fail`, `blocked`, `skipped`, or `not-started`/`run
 
 The failure check quotes source code, so `check` and `fixPrompt` are returned only when the caller may read the project's code; otherwise they are omitted and `checkWithheld` (or `resultWithheld` for older runs) is `"source_code_access"`. Verify a fix prompt's cited code against your branch before applying its suggested fix. `--fixPrompt` prints only the prompt, so it can't be combined with `--json`, whose output already includes it as `fixPrompt`.
 
-| Option                            | Type    | Default          | Description                                                                                                                                           |
-| --------------------------------- | ------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--commitSha`                     | string  | current git HEAD | Commit to look up runs for                                                                                                                            |
-| `--prNumber`                      | number  | —                | Pull/merge request: `agent-swarm-runs` looks up runs across all of its commits; `agent-swarm-run`/`agent-swarm-run-case` its head commit's latest run |
-| `--testRunId`                     | string  | —                | Test run whose commit to look up runs for                                                                                                             |
-| `--swarmRunId`                    | string  | —                | `agent-swarm-run`/`agent-swarm-run-case`: the run to show, instead of the latest one for a commit                                                     |
-| `--status`                        | string  | all              | `agent-swarm-run`: only list cases with these comma-separated statuses (counts still cover every case)                                                |
-| `--dontWaitForSwarmRunToComplete` | boolean | `false`          | `agent-swarm-run`/`agent-swarm-run-case`: don't wait for an in-progress run to finish                                                                 |
-| `--caseIndex`                     | number  | —                | `agent-swarm-run-case`: the case, from `agent-swarm-run` (required)                                                                                   |
-| `--fixPrompt`                     | boolean | `false`          | `agent-swarm-run-case`: print only the fix prompt (not with `--json`)                                                                                 |
+| Option                            | Type    | Default          | Description                                                                                                                                                                                                    |
+| --------------------------------- | ------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--commitSha`                     | string  | current git HEAD | Commit to look up runs for                                                                                                                                                                                     |
+| `--prNumber`                      | number  | —                | Pull/merge request: `agent-swarm-runs` looks up runs across all of its commits; `agent-swarm-run`/`agent-swarm-run-case` its head commit's latest run                                                          |
+| `--testRunId`                     | string  | —                | Test run whose commit to look up runs for                                                                                                                                                                      |
+| `--swarmRunId`                    | string  | —                | `agent-swarm-run`/`agent-swarm-run-case`: the run to show, instead of the latest one for a commit                                                                                                              |
+| `--status`                        | string  | all              | `agent-swarm-run`: only list cases with these comma-separated statuses (counts still cover every case)                                                                                                         |
+| `--swarmKind`                     | string  | —                | `agent-swarm-run`/`agent-swarm-run-case`: `regular`, or `preview-url` for runs launched by `ci agent-test --previewUrlAgentSwarm`; not with `--swarmRunId`. Omitted: the regular run, else the preview-url one |
+| `--dontWaitForSwarmRunToComplete` | boolean | `false`          | `agent-swarm-run`/`agent-swarm-run-case`: don't wait for an in-progress run to finish                                                                                                                          |
+| `--caseIndex`                     | number  | —                | `agent-swarm-run-case`: the case, from `agent-swarm-run` (required)                                                                                                                                            |
+| `--fixPrompt`                     | boolean | `false`          | `agent-swarm-run-case`: print only the fix prompt (not with `--json`)                                                                                                                                          |
 
 | `agent-swarm-runs` option           | Type    | Default | Description                                                                                                          |
 | ----------------------------------- | ------- | ------- | -------------------------------------------------------------------------------------------------------------------- |
@@ -516,6 +546,22 @@ get_agent_swarm_setup_blockers(since="<date>", category="<category>", runId="<sw
 | `--runId`    | string | —           | Only blockers from this Agent swarm run (a `swarmRunId`)                                                                        |
 | `--limit`    | number | `100`       | 1–500                                                                                                                           |
 | `--offset`   | number | `0`         | —                                                                                                                               |
+
+## agent test-run-stats / project-daily-stats / test-run-event-stats
+
+```bash
+# CLI
+meticulous agent test-run-stats (--since=<date> | --testRunIds=<ids> | --prNumbers=<ns> | --commitShas=<shas>) [--until=<date>]
+meticulous agent project-daily-stats --since=<date> [--until=<date>]
+meticulous agent test-run-event-stats (--since=<date> | --testRunIds=<ids> | --prNumbers=<ns>) [--until=<date>] [--eventTypes=<types>]
+
+# MCP
+get_test_run_stats(since="<date>")
+get_project_daily_stats(since="<date>")
+get_test_run_event_stats(since="<date>")
+```
+
+**Purpose:** Reporting statistics for a project (`--project` overrides the default). `test-run-stats` gives one row per test run: commits, PR and its author, coverage, sessions replayed, diff counts by review decision, who approved, views and run timings. `project-daily-stats` gives one row per day: run count and time, coverage, PRs and potential bugs prevented. `test-run-event-stats` lists events, filterable with `--eventTypes` (`test_run_completed`, `test_run_comment_posted`, `test_run_viewed`, `diff_approved`, `diff_ignored`, `diff_rejected`, `user_diff_reported`). `--since`/`--until` take ISO-8601 dates or date-times (`--until` defaults to now); all three page with `--limit` / `--offset`, and `test-run-event-stats` also with `--cursor`. Run `meticulous schema agent <command>` for the full columns.
 
 ---
 
@@ -555,20 +601,20 @@ meticulous agent trigger-test-run [--deploymentId=<id>] [--baseSha=<sha>] [optio
 trigger_test_run(deploymentId="<id>", baseSha="<sha>")
 ```
 
-**Purpose:** Trigger a test run against a deployment from `agent upload-build`, comparing against a base. Outputs the `testRunId`. A base is required (auto-inferred from the repo, or set via `--baseSha`). Omit `--deploymentId` to reuse the most recent deployment for the local HEAD commit (requires a clean working tree). See the `meticulous-test`, `meticulous-zero-diff-task`, or `meticulous-increase-coverage` skill.
+**Purpose:** Trigger a test run against a deployment from `agent upload-build`, comparing against a base. Outputs the `testRunId`. The base is inferred from the repo as the merge-base with the default branch, or set with `--baseSha` or `--baseTestRunId`; on a project with no connected repository, omitting both triggers a baseline run instead, which replays the project's sessions with nothing to compare against and becomes the base for later runs on its commit. The project's enabled builtin checks run on every run that has a base (read them with `test-run-check`). Omit `--deploymentId` to reuse the most recent deployment for the local HEAD commit (requires a clean working tree). See the `meticulous-test`, `meticulous-zero-diff-task`, or `meticulous-increase-coverage` skill.
 
-| Option                           | Type    | Default             | Description                                                                                                                                                                |
-| -------------------------------- | ------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--deploymentId`                 | string  | latest for HEAD     | Deployment to run against                                                                                                                                                  |
-| `--commitSha`                    | string  | current git HEAD    | Resolve the most recent deployment for this commit                                                                                                                         |
-| `--baseSha`                      | string  | inferred merge-base | Base commit to compare against                                                                                                                                             |
-| `--gitDiffOutput`                | string  | inferred            | Explicit git diff, paired with `--baseSha` (compute it as shown below the table)                                                                                           |
-| `--gitDiffFile`                  | string  | —                   | Alternative to `--gitDiffOutput`: a file holding the diff, for one too large to pass as an argument                                                                        |
-| `--sessionIds`                   | string  | project golden set  | Comma-separated session IDs to replay for both base and head                                                                                                               |
-| `--maxDurationSeconds`           | number  | —                   | Cap the run's duration                                                                                                                                                     |
-| `--runBuiltinChecks`             | boolean | `false`             | Also run the project's enabled builtin checks on the run; read them with `test-run-check`. Rejected when none are enabled. Has no effect without a base to compare against |
-| `--dontWaitForTestRunToComplete` | boolean | `false`             | Return as soon as the run is triggered                                                                                                                                     |
-| `--dryRun`                       | boolean | `false`             | Print what would be triggered without doing it                                                                                                                             |
+| Option                           | Type    | Default             | Description                                                                                                                                           |
+| -------------------------------- | ------- | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--deploymentId`                 | string  | latest for HEAD     | Deployment to run against                                                                                                                             |
+| `--commitSha`                    | string  | current git HEAD    | Resolve the most recent deployment for this commit                                                                                                    |
+| `--baseSha`                      | string  | inferred merge-base | Base commit to compare against                                                                                                                        |
+| `--baseTestRunId`                | string  | —                   | Compare against this test run instead of looking the base up by commit; `--baseSha`, if also given, must be its commit                                |
+| `--gitDiffOutput`                | string  | inferred            | Explicit git diff, paired with `--baseSha` (compute it as shown below the table)                                                                      |
+| `--gitDiffFile`                  | string  | —                   | Alternative to `--gitDiffOutput`: a file holding the diff, for one too large to pass as an argument                                                   |
+| `--sessionIds`                   | string  | project golden set  | Comma-separated session IDs to replay for both base and head                                                                                          |
+| `--maxDurationSeconds`           | string  | `300`               | Cap each replay of the `--sessionIds` sessions at this many seconds, or `none` for no cap. Requires `--sessionIds`; for long custom-recorded sessions |
+| `--dontWaitForTestRunToComplete` | boolean | `false`             | Return as soon as the run is triggered                                                                                                                |
+| `--dryRun`                       | boolean | `false`             | Print what would be triggered without doing it                                                                                                        |
 
 `deploymentId` on MCP comes from `register_asset_build`/`register_container_build`. `baseSha`/`gitDiffOutput` are never inferred on MCP — compute them locally (e.g. `git merge-base origin/main HEAD`) and pass them explicitly.
 

@@ -132,3 +132,20 @@ meticulous download test-run --testRunId=tr_abc
 # Download coverage for a pull request's head commit
 meticulous download test-run --prNumber=123
 ```
+
+## download coverage
+
+```bash
+meticulous download coverage [--testRunId=<id> | --commitSha=<sha> | --prNumber=<n> | --latestForProject] [--scope=executed|selected-set] [--output=coverage.lcov]
+```
+
+**Purpose:** Download a test run's line coverage as an LCOV file (default: the run for the current git HEAD). Unlike the other `download` commands it writes to `--output` (default `coverage.lcov`), plus a cases table beside it (`coverage.cases.tsv`), and prints the file path.
+
+| Option                                       | Type    | Default          | Description                                                                                                                                                                                                                                     |
+| -------------------------------------------- | ------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--testRunId` / `--commitSha` / `--prNumber` | string  | current git HEAD | The run to export                                                                                                                                                                                                                               |
+| `--latestForProject`                         | boolean | `false`          | Export the run the project coverage page uses instead                                                                                                                                                                                           |
+| `--scope`                                    | string  | `executed`       | `executed`: the cases this run replayed. `selected-set`: every session the run is configured with, including cases reused from the same build or carried forward from an earlier commit; fails, naming the gap, when that picture is incomplete |
+| `--output`                                   | string  | `coverage.lcov`  | Where to write the LCOV file                                                                                                                                                                                                                    |
+| `--project`                                  | string  | default project  | One-off project override                                                                                                                                                                                                                        |
+| `--dontWaitForTestRunToComplete`             | boolean | `false`          | Exit at once instead of waiting for an in-progress run or its coverage file                                                                                                                                                                     |

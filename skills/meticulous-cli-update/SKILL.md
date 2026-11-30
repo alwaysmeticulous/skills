@@ -97,13 +97,13 @@ Authenticated via: project API token (METICULOUS_API_TOKEN environment variable)
 Pinned project: acme-corp/Web App
 ```
 
-Also seen as `project API token (~/.meticulous/config.json)`, `test-run API token`, or `credentials injected at request time` (agent platforms that attach a bearer credential to outbound requests to `app.meticulous.ai`). These credentials are scoped to a single project, which is already pinned, so there is nothing to select — do **not** run `meticulous auth set-project`: with an API token it errors out (the token is bound to one project), and with injected credentials there is likewise nothing to choose. Continue to Step 5.
+Also seen as `project API token (~/.meticulous/config.json)` or `credentials injected at request time` (agent platforms that attach a bearer credential to outbound requests to `app.meticulous.ai`). These credentials are scoped to a single project, which is already pinned, so there is nothing to select — do **not** run `meticulous auth set-project`: with an API token it errors out (the token is bound to one project), and with injected credentials there is likewise nothing to choose. Continue to Step 5.
 
 ### (c) "Not logged in"
 
 The command exits with:
 
-> Not logged in. Run `meticulous auth login`, or set METICULOUS_API_TOKEN. In terminals without a browser, use `meticulous auth login --non-interactive`.
+> Not logged in. Run `meticulous auth login` to log in (add `--non-interactive` in a terminal without a browser). For CI or other unattended use, set METICULOUS_API_TOKEN or pass --apiToken instead.
 
 Sign-in is browser SSO, so a human always has to complete it in a browser; which login command to use depends on where you're running:
 

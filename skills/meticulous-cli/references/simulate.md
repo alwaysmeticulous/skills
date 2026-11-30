@@ -32,13 +32,13 @@ Exactly one of these determines what URL the session is replayed against:
 
 ## Screenshot Options
 
-| Option                                  | Type    | Default | Description                                                                                |
-| --------------------------------------- | ------- | ------- | ------------------------------------------------------------------------------------------ |
-| `--takeSnapshots` / `--screenshot`      | boolean | `true`  | Take a visual snapshot at the end of the replay                                            |
-| `--storyboard`                          | boolean | `false` | Also take screenshots throughout the replay (requires `--takeSnapshots`)                   |
-| `--baseReplayId` / `--baseSimulationId` | string  | —       | Replay ID to diff screenshots against; if omitted, screenshots are stored but not compared |
-| `--diffThreshold`                       | number  | `0`     | Max proportion of changed pixels (0–1) before a diff is flagged                            |
-| `--diffPixelThreshold`                  | number  | `0.1`   | Per-pixel color difference tolerance (0–1)                                                 |
+| Option                                  | Type    | Default   | Description                                                                                                                         |
+| --------------------------------------- | ------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `--takeSnapshots` / `--screenshot`      | boolean | `true`    | Take a visual snapshot at the end of the replay                                                                                     |
+| `--storyboard`                          | boolean | `true`    | Also take screenshots throughout the replay (requires `--takeSnapshots`, so pass `--storyboard=false` with `--takeSnapshots=false`) |
+| `--baseReplayId` / `--baseSimulationId` | string  | —         | Replay ID to diff screenshots against; if omitted, screenshots are stored but not compared                                          |
+| `--diffThreshold`                       | number  | `0.00001` | Max proportion of changed pixels (0–1) before a diff is flagged                                                                     |
+| `--diffPixelThreshold`                  | number  | `0.01`    | Per-pixel color difference tolerance (0–1)                                                                                          |
 
 ## Step-Through Debugger
 
@@ -56,27 +56,30 @@ meticulous simulate --sessionId=<id> --appUrl=<url> --debugger --startAtEvent=95
 
 - `--debugger` cannot be combined with `--headless`
 - `--startAtEvent` requires `--debugger`
-- `--storyboard` requires `--takeSnapshots`
+- `--storyboard` requires `--takeSnapshots`; since it defaults to `true`, `--takeSnapshots=false` alone errors
 
 ## Browser Execution Options
 
-| Option                             | Type    | Default | Description                                                                                       |
-| ---------------------------------- | ------- | ------- | ------------------------------------------------------------------------------------------------- |
-| `--headless`                       | boolean | `false` | Run browser in headless mode                                                                      |
-| `--devTools`                       | boolean | `false` | Open Chrome DevTools                                                                              |
-| `--bypassCSP`                      | boolean | `false` | Bypass Content Security Policy                                                                    |
-| `--shiftTime`                      | boolean | —       | Shift the browser clock to the recording time                                                     |
-| `--networkStubbing`                | boolean | `true`  | Stub network requests with recorded responses                                                     |
-| `--skipPauses`                     | boolean | `false` | Fast-forward through delays in the recording                                                      |
-| `--moveBeforeMouseEvent`           | boolean | —       | Simulate mouse movement before each click/hover event                                             |
-| `--disableRemoteFonts`             | boolean | `false` | Block remote font loads                                                                           |
-| `--noSandbox`                      | boolean | `false` | Pass `--no-sandbox` to Chromium                                                                   |
-| `--maxDurationMs`                  | number  | none    | Abort replay after N milliseconds                                                                 |
-| `--maxEventCount`                  | number  | none    | Abort replay after N events                                                                       |
-| `--essentialFeaturesOnly`          | boolean | `false` | Disable non-essential features (e.g., video recording) to reduce noise when debugging             |
-| `--enableCssCoverage`              | boolean | `false` | Collect CSS coverage during the replay                                                            |
-| `--cookiesFile`                    | string  | —       | Path to a cookies JSON file to inject before replay starts                                        |
-| `--sessionIdForApplicationStorage` | string  | —       | Seed application state (cookies, localStorage, sessionStorage) from this session's recorded state |
+| Option                             | Type    | Default | Description                                                                                                                                                                 |
+| ---------------------------------- | ------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--headless`                       | boolean | `false` | Run browser in headless mode                                                                                                                                                |
+| `--devTools`                       | boolean | `false` | Open Chrome DevTools                                                                                                                                                        |
+| `--bypassCSP`                      | boolean | `false` | Bypass Content Security Policy                                                                                                                                              |
+| `--shiftTime`                      | boolean | `true`  | Shift the browser clock to the recording time                                                                                                                               |
+| `--networkStubbing`                | boolean | `true`  | Stub network requests with recorded responses                                                                                                                               |
+| `--skipPauses`                     | boolean | `true`  | Fast-forward through delays in the recording                                                                                                                                |
+| `--moveBeforeMouseEvent`           | boolean | `true`  | Simulate mouse movement before each click/hover event                                                                                                                       |
+| `--disableRemoteFonts`             | boolean | `false` | Block remote font loads                                                                                                                                                     |
+| `--noSandbox`                      | boolean | `false` | Pass `--no-sandbox` to Chromium                                                                                                                                             |
+| `--maxDurationMs`                  | number  | none    | Abort replay after N milliseconds                                                                                                                                           |
+| `--maxEventCount`                  | number  | none    | Abort replay after N events                                                                                                                                                 |
+| `--essentialFeaturesOnly`          | boolean | `false` | Disable non-essential features (e.g., video recording) to reduce noise when debugging                                                                                       |
+| `--enablePerScreenshotCoverage`    | boolean | `false` | Collect JS coverage per screenshot                                                                                                                                          |
+| `--flagOverrides`                  | string  | —       | Feature flag values to force, as a JSON object (e.g. `'{"my_flag": true}'`); served to your app through `window.Meticulous.context.getFlagOverride` / `getAllFlagOverrides` |
+| `--containerEnv`                   | string  | —       | `name=value` env var for the app container when replaying against `uploaded-container://` (repeatable); overrides those registered with the upload                          |
+| `--dryRun`                         | boolean | `false` | Print what the command would do without replaying                                                                                                                           |
+| `--cookiesFile`                    | string  | —       | Path to a cookies JSON file to inject before replay starts                                                                                                                  |
+| `--sessionIdForApplicationStorage` | string  | —       | Seed application state (cookies, localStorage, sessionStorage) from this session's recorded state                                                                           |
 
 ## Network Debugging Options
 
