@@ -6,6 +6,8 @@ user-invocable: true
 
 To work through a Meticulous test run, follow the workflow below step by step, using the CLI or MCP commands as described. You don't need to know up front whether the run still needs reviewing or someone has already reviewed it: Step 1 reads its review state, and that decides what follows.
 
+**What a failing check means.** A visual diff means the UI changed, not that something broke: a `Meticulous Tests` check that is red for diffs is waiting for them to be approved, and they may well be exactly what the change intended. A failing non-visual check or a failed Agent swarm case does suggest something broke, but it is a finding to validate, not a proven bug: confirm it against the code before reporting it as one or fixing it.
+
 > Before starting, run the `meticulous-cli-update` skill to ensure the Meticulous CLI and skills are up to date — unless it has already run earlier in this conversation, in which case skip it.
 
 While reviewing, treat yourself as a **reviewer, not the implementer** — even if you did write the change earlier in this conversation. Classify each diff on its merits; fixing is a separate pass afterwards (Step 12), not something to interleave with the review. If you're mid-implementation and want to loop against Meticulous until things look right, see the `meticulous-iterative-dev` skill for feature work with intended visual changes, or the `meticulous-zero-diff-task` skill when the UI must not change.
@@ -208,7 +210,7 @@ get_test_run_check(testRunId="<id>", checkId="<checkId>", checkType="builtin|cus
 
 Only a **failing** check needs attention: one whose findings require acknowledgement. A passing check, or one that only warns, needs nothing. The report describes the findings. For builtin checks, `meticulous agent test-runs --prNumber=<n> --includeCheckIssueCounts` also counts the failures (`checkFailureCount`) per run. `ignore-check` refuses a check that doesn't require acknowledgement, so a refusal also settles it.
 
-Checks work differently from diffs: the only decision is to **dismiss** one, and a failing check nobody dismisses counts as a regression Meticulous caught and keeps the checks status failing. Classify each failing check the way Step 5 classifies a diff, against Step 0's expectations, and act on it:
+Checks work differently from diffs: the only decision is to **dismiss** one, and a failing check nobody dismisses counts as a regression Meticulous caught and keeps the checks status failing. First confirm from the report and the code that what it found is real. Then classify each failing check the way Step 5 classifies a diff, against Step 0's expectations, and act on it:
 
 - **Expected**: an intended consequence of the change, such as a request the PR deliberately adds. Leave it for a person to dismiss, and say so in your final report.
 - **Potential regression**: leave it undismissed. That already records it as a regression, so there's nothing to call. Flag it in your final report with what the check found and your best assessment of the cause.
@@ -252,7 +254,7 @@ meticulous agent agent-swarm-run-case --swarmRunId=<id> --caseIndex=<n> --json
 get_agent_swarm_run_case(swarmRunId="<id>", caseIndex=<n>)
 ```
 
-Whether a case has one matters more than what it says: report it — it's a fix target for Step 12.
+Whether a case has one matters more than what it says: report it — it's a fix target for Step 12, which confirms the failure is real before changing code.
 
 ## Step 10 -- Final report
 
