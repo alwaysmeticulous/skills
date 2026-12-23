@@ -36,7 +36,7 @@ meticulous agent test-run-check --testRunId=<id> --checkId=<checkId> [--checkTyp
 get_test_run_check(testRunId="<id>", checkId="<checkId>", checkType="builtin|custom")
 ```
 
-Checks can't be rejected: a failing check (one whose findings require acknowledgement) counts as a regression until someone dismisses it, so each one is a fix target, and its findings are your instruction. Passing or warn-only checks need nothing. Skip a failing check if:
+Checks can't be rejected: a failing check (one whose findings require acknowledgement) counts as a regression until someone dismisses it, so each one is a candidate fix target. Its findings suggest something broke but don't prove it: confirm from the report and the code that the problem is real before fixing it, and if it isn't, say why instead of changing code. Passing or warn-only checks need nothing. Skip a failing check if:
 
 - an agent ignored it as unrelated to the change: `meticulous agent check-comments --testRunId=<id> --checkId=<checkId> [--checkType=custom]` (MCP: `get_check_comments`) shows an open comment starting `Verdict: ignore`, with the agent's reason;
 - the user tells you it was dismissed or to leave it (a person's dismissal isn't visible through these commands);
@@ -123,7 +123,7 @@ Either way, move on to the next fix-target diff; report it at the end (see the f
 
 Fix-target checks from Step 1 are fixed the same way, working from the report's findings. They have no comment thread to reply on: check reasons aren't shown to people in the Meticulous app. So record what you did for each check, fixed or not and why, in the final report and the PR comment (Step 6) instead.
 
-For an Agent swarm case with a fix prompt, start from the `fixPrompt` (a field of the case's output; the CLI's `agent-swarm-run-case --fixPrompt` prints only that). It is a starting point, not a verified patch: the checker read the commit the run tested, so **check every file and line it cites against your branch first**, and fix the root cause rather than the symptom the agent hit. Like checks, cases have no comment thread, so record what you did for each in the final report and the PR comment.
+For an Agent swarm case with a fix prompt, start from the `fixPrompt` (a field of the case's output; the CLI's `agent-swarm-run-case --fixPrompt` prints only that). It is a starting point, not a verified patch: the checker read the commit the run tested, so **first confirm the failure is real by checking every file and line it cites against your branch**. If it is, fix the root cause rather than the symptom the agent hit; if it isn't, say why instead of changing code. Like checks, cases have no comment thread, so record what you did for each in the final report and the PR comment.
 
 ## Step 5 -- Commit, push, and let CI confirm
 
